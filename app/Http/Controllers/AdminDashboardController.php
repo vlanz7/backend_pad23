@@ -126,7 +126,13 @@ class AdminDashboardController extends Controller
                 '=',
                 'dps.id_pengumpulan_sampah'
             )
-            ->where('ps.status', 'Selesai Dipilah')
+            ->join(
+                'pembayaran as p',
+                'ps.id_pengumpulan_sampah',
+                '=',
+                'p.id_pengumpulan_sampah'
+            )
+            ->where('p.status', 'Lunas')
             ->whereBetween('ps.tanggal', [$awal, $akhir])
             ->selectRaw("
                 DATE_FORMAT(ps.tanggal, '{$format}') as periode,

@@ -47,6 +47,7 @@ class PengumpulanSampahController extends Controller
         $limit = (int) $request->input('limit', 10);
         $query = PengumpulanSampah::with(['warga', 'pembayaran'])
             ->withSum('detailPengumpulanSampah as total_biaya', 'nilai')
+            ->withSum('detailPengumpulanSampah as total_berat', 'berat')
             ->withCount('detailPengumpulanSampah');
 
         if ($request->filled('status')) {
@@ -76,6 +77,7 @@ class PengumpulanSampahController extends Controller
         $pengumpulan->getCollection()->transform(function ($item) {
             $pembayaran = $item->pembayaran;
             $item->total_biaya = (float) ($item->total_biaya ?? 0);
+            $item->total_berat = (float) ($item->total_berat ?? 0);
             $item->status_pembayaran = $pembayaran?->status;
             $item->status_ui = $pembayaran?->status === 'Lunas'
                 ? 'Lunas'
@@ -542,7 +544,8 @@ class PengumpulanSampahController extends Controller
         $pembayaran->getCollection()->transform(
             function ($item) {
                 $pengumpulan = $item->pengumpulanSampah;
-                $item->total_biaya = $pengumpulan? (float) $pengumpulan->detailPengumpulanSampah->sum('nilai'): 0;
+                $item->total_biaya = $pengumpulan ? (float) $pengumpulan->detailPengumpulanSampah->sum('nilai') : 0;
+                $item->total_berat = $pengumpulan ? (float) $pengumpulan->detailPengumpulanSampah->sum('berat') : 0;
                 $item->status_pembayaran = $item->status;
                 return $item;
             }
