@@ -392,7 +392,7 @@ class PengumpulanSampahController extends Controller
         ]);
     }
 
-    public function storePembayaran($id, $request)
+    public function storePembayaran(Request $request, $id)
     {
         $pengumpulan = PengumpulanSampah::with('detailPengumpulanSampah')->find($id);
         if (!$pengumpulan) {
