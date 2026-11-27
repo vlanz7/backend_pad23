@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Admin;
 use App\Models\LogAktivitas;
+use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -12,9 +14,34 @@ use Illuminate\Support\Facades\Validator;
 
 class AdminController extends Controller
 {
-    private function catatLog(string $aksi, string $entitas, int $idEntitas, $dataLama = null,
-    $dataBaru = null, ?string $keterangan = null): void
+    private function formatTimestampsWib($data)
     {
+        if ($data instanceof \Illuminate\Contracts\Support\Arrayable) {
+            $data = $data->toArray();
+        }
+        if (!is_array($data)) {
+            return $data;
+        }
+        foreach ($data as $key => $value) {
+            if (in_array($key, ['created_at', 'updated_at'], true) && $value !== null && $value !== '') {
+                if ($value instanceof DateTimeInterface) {
+                    $data[$key] = Carbon::instance($value)
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                } elseif (is_string($value)) {
+                    $data[$key] = Carbon::parse($value, 'UTC')
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                }
+            } elseif (is_array($value)
+                || $value instanceof \Illuminate\Contracts\Support\Arrayable) {
+                $data[$key] = $this->formatTimestampsWib($value);
+            }
+        }
+        return $data;
+    }
+
+    private function catatLog(string $aksi, string $entitas, int $idEntitas, $dataLama = null, $dataBaru = null, ?string $keterangan = null): void {
         LogAktivitas::create([
             'id_admin' => Auth::user()->id_admin,
             'aksi' => $aksi,
@@ -63,12 +90,13 @@ class AdminController extends Controller
                 'role' => $admin->role,
                 'status' => $admin->status,
                 'created_at' => $admin->created_at,
+                'updated_at' => $admin->updated_at,
             ];
         })->values();
         return response()->json([
             'status' => 'success',
             'message' => 'Daftar admin berhasil diambil.',
-            'data' => $data,
+            'data' => $this->formatTimestampsWib($data),
             'meta' => [
                 'page' => $admins->currentPage(),
                 'limit' => $admins->perPage(),
@@ -133,14 +161,15 @@ class AdminController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Admin berhasil ditambahkan.',
-            'data' => [
+            'data' => $this->formatTimestampsWib([
                 'id_admin' => $admin->id_admin,
                 'nama' => $admin->nama,
                 'username' => $admin->username,
                 'role' => $admin->role,
                 'status' => $admin->status,
                 'created_at' => $admin->created_at,
-            ],
+                'updated_at' => $admin->updated_at,
+            ]),
         ], 201);
     }
 
@@ -193,7 +222,7 @@ class AdminController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Admin berhasil dinonaktifkan.',
-            'data' => (object) [],
+            'data' => $this->formatTimestampsWib((object) []),
         ], 200);
     }
 
@@ -235,9 +264,9 @@ class AdminController extends Controller
                 'data' => (object) [],
             ], 422);
         }
-        DB::transaction(function () use ($admin) {
+        DB::transaction(function () use ($admin, $request) {
             $admin->update([
-                'password' => Hash::make(request()->password_baru),
+                'password' => Hash::make($request->password_baru),
             ]);
             $this->catatLog(
                 'update',
@@ -251,7 +280,7 @@ class AdminController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Password admin berhasil diperbarui.',
-            'data' => (object) [],
+            'data' => $this->formatTimestampsWib((object) []),
         ], 200);
     }
 }

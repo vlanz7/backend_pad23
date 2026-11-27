@@ -10,7 +10,6 @@ class DetailPengolahanSampah extends Model
     protected $primaryKey = 'id_detail_pengolahan_sampah';
     protected $fillable = ['id_komposisi', 'id_olah_sampah', 'berat_digunakan',];
     public $timestamps = false;
-
     public function pengolahanSampah()
     {
         return $this->belongsTo(PengolahanSampah::class, 'id_olah_sampah', 'id_olah_sampah');

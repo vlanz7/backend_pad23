@@ -10,10 +10,10 @@ class PengolahanSampah extends Model
     protected $primaryKey = 'id_olah_sampah';
     protected $fillable = ['id_jenis_olahan', 'id_admin', 'id_pic', 'status', 'tgl_mulai','tgl_selesai',];
     public $timestamps = false;
-
+    
     public function jenisOlahan()
     {
-        return $this->belongsTo(JenisOlahan::class, 'id_jenis_olahan', 'id_jenis_olahan');
+        return $this->belongsTo(JenisOlahan::class, 'id_jenis_olahan', 'id_jenis_olahan')->withTrashed();
     }
 
     public function admin()

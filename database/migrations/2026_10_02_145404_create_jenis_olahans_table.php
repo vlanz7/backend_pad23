@@ -20,7 +20,8 @@ return new class extends Migration
             $table->string('satuan_massa');
             $table->timestamp('created_at')->useCurrent();
             $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
-
+            $table->softDeletes();
+            
             $table->foreign('updated_by')
                 ->references('id_admin')
                 ->on('admin')

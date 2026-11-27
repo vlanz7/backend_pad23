@@ -1,12 +1,11 @@
 <?php
-    
+
 namespace App\Http\Controllers;
 
 use App\Models\Admin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\DB;
 
 class AuthController extends Controller
 {
@@ -15,7 +14,7 @@ class AuthController extends Controller
         $validator = Validator::make($request->all(), [
             'username' => 'required|string',
             'password' => 'required|string',
-            'device_name' => 'required|in:web,android',
+            'device_name' => 'sometimes|in:web,android',
         ]);
         if ($validator->fails()) {
             return response()->json([
@@ -24,27 +23,44 @@ class AuthController extends Controller
                 'errors' => $validator->errors(),
             ], 422);
         }
-        $admin = Admin::where('username', $request->username)->first();
-        if (!$admin || !Hash::check($request->password, $admin->password)) {
+        // Prioritaskan admin yang masih aktif.
+        $admin = Admin::where('username', $request->username)
+            ->where('status', 'Aktif')
+            ->first();
+        // Jika tidak ditemukan akun aktif, periksa apakah username
+        // tersebut hanya dimiliki oleh akun yang sudah nonaktif.
+        if (!$admin) {
+            $adminNonaktif = Admin::where('username', $request->username)
+                ->where('status', '!=', 'Aktif')
+                ->exists();
+            if ($adminNonaktif) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akun Anda sudah nonaktif.',
+                    'data' => (object) [],
+                ], 403);
+            }
             return response()->json([
                 'status' => 'error',
                 'message' => 'Username atau password salah.',
                 'data' => (object) [],
             ], 401);
         }
-        if ($admin->status !== 'Aktif') {
+        // Periksa password akun aktif.
+        if (!Hash::check($request->password, $admin->password)) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Akun Anda sudah nonaktif.',
+                'message' => 'Username atau password salah.',
                 'data' => (object) [],
-            ], 403);
+            ], 401);
         }
-
-        $expiresAt = $request->device_name === 'web'
+        // Default web jika device_name tidak dikirim.
+        $deviceName = $request->input('device_name', 'web');
+        $expiresAt = $deviceName === 'web'
             ? now()->addHours(8)
             : now()->addDays(30);
         $token = $admin->createToken(
-            $request->device_name,
+            $deviceName,
             ['*'],
             $expiresAt
         );
@@ -64,7 +80,7 @@ class AuthController extends Controller
             ],
         ], 200);
     }
-    
+
     public function me(Request $request)
     {
         $admin = $request->user();
@@ -104,7 +120,6 @@ class AuthController extends Controller
                 'errors' => $validator->errors(),
             ], 422);
         }
-
         $admin = $request->user();
         if (!Hash::check($request->password_lama, $admin->password)) {
             return response()->json([

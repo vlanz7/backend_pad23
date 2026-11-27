@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\HasilOlahan;
 use App\Models\PengolahanSampah;
 use App\Models\LogAktivitas;
+use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,33 @@ use Illuminate\Support\Facades\Validator;
 
 class HasilOlahanController extends Controller
 {
+    private function formatTimestampsWib($data)
+    {
+        if ($data instanceof \Illuminate\Contracts\Support\Arrayable) {
+            $data = $data->toArray();
+        }
+        if (!is_array($data)) {
+            return $data;
+        }
+        foreach ($data as $key => $value) {
+            if (in_array($key, ['created_at', 'updated_at'], true) && $value !== null && $value !== '') {
+                if ($value instanceof DateTimeInterface) {
+                    $data[$key] = Carbon::instance($value)
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                } elseif (is_string($value)) {
+                    $data[$key] = Carbon::parse($value, 'UTC')
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                }
+            } elseif (is_array($value)
+                || $value instanceof \Illuminate\Contracts\Support\Arrayable) {
+                $data[$key] = $this->formatTimestampsWib($value);
+            }
+        }
+        return $data;
+    }
+
     private function catatLog(string $aksi, string $entitas, int $idEntitas, $dataLama = null,
     $dataBaru = null, ?string $keterangan = null): void{
         LogAktivitas::create([
@@ -57,7 +86,7 @@ class HasilOlahanController extends Controller
             return response()->json([
                 'status' => true,
                 'message' => 'Daftar hasil olahan berhasil diambil.',
-                'data' => $all,
+                'data' => $this->formatTimestampsWib($all),
                 'meta' => [
                     'page' => 1,
                     'limit' => $all->count(),
@@ -72,7 +101,7 @@ class HasilOlahanController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Daftar hasil olahan berhasil diambil.',
-            'data' => $hasilOlahan->items(),
+            'data' => $this->formatTimestampsWib($hasilOlahan->items()),
             'meta' => [
                 'page' => $hasilOlahan->currentPage(),
                 'limit' => $hasilOlahan->perPage(),
@@ -141,7 +170,7 @@ class HasilOlahanController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Hasil olahan berhasil dicatat.',
-            'data' => $hasilOlahan->load('pengolahanSampah'),
+            'data' => $this->formatTimestampsWib($hasilOlahan->load('pengolahanSampah')),
         ], 201);
     }
 
@@ -182,7 +211,7 @@ class HasilOlahanController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Hasil olahan berhasil dipublikasi.',
-            'data' => $hasilOlahan->load('pengolahanSampah'),
+            'data' => $this->formatTimestampsWib($hasilOlahan->load('pengolahanSampah')),
         ]);
     }
 
@@ -202,7 +231,7 @@ class HasilOlahanController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Detail hasil olahan berhasil diambil.',
-            'data' => $hasilOlahan,
+            'data' => $this->formatTimestampsWib($hasilOlahan),
         ]);
     }
 }

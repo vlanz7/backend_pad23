@@ -3,11 +3,28 @@
 namespace App\Http\Controllers;
 
 use App\Models\LogAktivitas;
+use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 class AuditLogController extends Controller
 {
+    private function formatTimestampWib($timestamp): ?string
+    {
+        if ($timestamp === null || $timestamp === '') {
+            return null;
+        }
+        if ($timestamp instanceof DateTimeInterface) {
+            return Carbon::instance($timestamp)
+                ->setTimezone('Asia/Jakarta')
+                ->format('Y-m-d H:i:s');
+        }
+        return Carbon::parse($timestamp, 'UTC')
+            ->setTimezone('Asia/Jakarta')
+            ->format('Y-m-d H:i:s');
+    }
+
     public function index(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -60,7 +77,7 @@ class AuditLogController extends Controller
                     ? null
                     : json_decode($log->data_baru),
                 'keterangan' => $log->keterangan,
-                'created_at' => $log->created_at,
+                'created_at' => $this->formatTimestampWib($log->created_at),
             ];
         });
         return response()->json([

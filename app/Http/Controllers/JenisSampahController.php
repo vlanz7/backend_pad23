@@ -1,16 +1,45 @@
 <?php 
- 
+
 namespace App\Http\Controllers; 
- 
+
 use App\Models\JenisSampah; 
 use App\Models\LogAktivitas; 
 use Illuminate\Http\Request; 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB; 
-use Illuminate\Support\Facades\Validator; 
- 
+use Illuminate\Support\Facades\Validator;
+use Carbon\Carbon;
+use DateTimeInterface; 
+
 class JenisSampahController extends Controller 
 { 
+    private function formatTimestampsWib($data)
+    {
+        if ($data instanceof \Illuminate\Contracts\Support\Arrayable) {
+            $data = $data->toArray();
+        }
+        if (!is_array($data)) {
+            return $data;
+        }
+        foreach ($data as $key => $value) {
+            if (in_array($key, ['created_at', 'updated_at'], true) && $value !== null && $value !== '') {
+                if ($value instanceof DateTimeInterface) {
+                    $data[$key] = Carbon::instance($value)
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                } elseif (is_string($value)) {
+                    $data[$key] = Carbon::parse($value, 'UTC')
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                }
+            } elseif (is_array($value)
+                || $value instanceof \Illuminate\Contracts\Support\Arrayable) {
+                $data[$key] = $this->formatTimestampsWib($value);
+            }
+        }
+        return $data;
+    }
+
     private function catatLog(string $aksi, string $entitas, int $idEntitas, $dataLama = null,
     $dataBaru = null, ?string $keterangan = null): void
     {
@@ -33,10 +62,10 @@ class JenisSampahController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Daftar jenis sampah berhasil diambil.', 
-            'data' => $jenisSampah 
+            'data' => $this->formatTimestampsWib($jenisSampah)
         ], 200); 
     } 
- 
+
     public function store(Request $request) 
     { 
         $validator = Validator::make($request->all(), [ 
@@ -76,10 +105,10 @@ class JenisSampahController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Jenis sampah berhasil ditambahkan.', 
-            'data' => $jenisSampah->except(['updated_by']) 
+            'data' => $this->formatTimestampsWib($jenisSampah->except(['updated_by']))
         ], 201); 
     } 
- 
+
     public function update(Request $request, $id) 
     { 
         $jenisSampah = JenisSampah::find($id); 
@@ -102,7 +131,7 @@ class JenisSampahController extends Controller
                 'errors' => $validator->errors() 
             ], 422); 
         } 
- 
+
         $dataLama = [ 
             'nama_sampah' => $jenisSampah->nama_sampah, 
             'satuan_massa' => $jenisSampah->satuan_massa, 
@@ -113,7 +142,7 @@ class JenisSampahController extends Controller
             'satuan_massa' => $request->satuan_massa, 
             'tarif_jasa_pengelolaan' => $request->tarif_jasa_pengelolaan 
         ]; 
- 
+
         DB::transaction(function () use ($jenisSampah, $dataLama, $dataBaru, $request) { 
             $jenisSampah->update([ 
                 'updated_by' => $request->user()->id_admin,
@@ -121,7 +150,7 @@ class JenisSampahController extends Controller
                 'satuan_massa' => $dataBaru['satuan_massa'], 
                 'tarif_jasa_pengelolaan' => $dataBaru['tarif_jasa_pengelolaan'], 
             ]); 
- 
+
             if ($dataLama != $dataBaru) { 
                 $this->catatLog(
                     'update',
@@ -137,44 +166,105 @@ class JenisSampahController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Jenis sampah berhasil diperbarui.', 
-            'data' => $jenisSampah->except(['updated_by']) 
+            'data' => $this->formatTimestampsWib($jenisSampah->except(['updated_by']))
         ], 200); 
     } 
- 
-    public function destroy($id) 
-    { 
-        $jenisSampah = JenisSampah::find($id); 
-        if (!$jenisSampah) { 
-            return response()->json([ 
-                'status' => false, 
-                'message' => 'Jenis sampah tidak ditemukan.', 
-                'data' => null 
-            ], 404); 
-        } 
+
+    public function destroy($id)
+    {
+        $jenisSampah = JenisSampah::find($id);
+        if (!$jenisSampah) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Jenis sampah tidak ditemukan.',
+                'data' => null
+            ], 404);
+        }
+
+        // Cek apakah jenis sampah masih digunakan dalam pengumpulan yang belum lunas
+        $sedangDalamPengumpulan = DB::table('detail_pengumpulan_sampah as detail')
+            ->join(
+                'pengumpulan_sampah as pengumpulan',
+                'detail.id_pengumpulan_sampah',
+                '=',
+                'pengumpulan.id_pengumpulan_sampah'
+            )
+            ->leftJoin(
+                'pembayaran',
+                'pengumpulan.id_pengumpulan_sampah',
+                '=',
+                'pembayaran.id_pengumpulan_sampah'
+            )
+            ->where('detail.id_jenis_sampah', $id)
+            ->where(function ($query) {
+                $query->whereNull('pembayaran.id_pembayaran')
+                    ->orWhere('pembayaran.status', '!=', 'Lunas');
+            })
+            ->exists();
+
+        // Cek apakah jenis sampah masih digunakan dalam pengolahan yang belum selesai
+        $sedangDalamPengolahan = DB::table('detail_pengolahan_sampah as detail')
+            ->join(
+                'komposisi_olahan as komposisi',
+                'detail.id_komposisi',
+                '=',
+                'komposisi.id_komposisi'
+            )
+            ->join(
+                'pengolahan_sampah as pengolahan',
+                'detail.id_olah_sampah',
+                '=',
+                'pengolahan.id_olah_sampah'
+            )
+            ->where('komposisi.id_jenis_sampah', $id)
+            ->where('pengolahan.status', 'Sedang Diolah')
+            ->exists();
+        if ($sedangDalamPengumpulan || $sedangDalamPengolahan) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Jenis sampah sedang digunakan dalam proses pengumpulan atau pengolahan yang belum selesai. Selesaikan proses tersebut terlebih dahulu sebelum menghapus data.',
+                'data' => null
+            ], 409);
+        }
+        // Cek apakah jenis sampah pernah digunakan
+        $pernahDigunakan = DB::table('detail_pengumpulan_sampah')
+            ->where('id_jenis_sampah', $id)
+            ->exists()
+            || DB::table('komposisi_olahan')
+                ->where('id_jenis_sampah', $id)
+                ->exists();
         $dataLama = [
             'nama_sampah' => $jenisSampah->nama_sampah,
             'satuan_massa' => $jenisSampah->satuan_massa,
             'tarif_jasa_pengelolaan' => $jenisSampah->tarif_jasa_pengelolaan
         ];
-        DB::transaction(function () use ($jenisSampah, $dataLama) {
+        DB::transaction(function () use ($jenisSampah, $dataLama, $pernahDigunakan) {
             $idJenisSampah = $jenisSampah->id_jenis_sampah;
-            $jenisSampah->delete();
+            if ($pernahDigunakan) {
+                $jenisSampah->delete();
+                $keterangan = 'Menonaktifkan jenis sampah melalui soft delete karena sudah pernah digunakan.';
+            } else {
+                $jenisSampah->forceDelete();
+                $keterangan = 'Menghapus permanen jenis sampah yang belum pernah digunakan.';
+            }
             $this->catatLog(
                 'delete',
                 'jenis_sampah',
                 $idJenisSampah,
                 $dataLama,
                 null,
-                'Menghapus jenis sampah.'
+                $keterangan
             );
         });
-        return response()->json([ 
-            'status' => true, 
-            'message' => 'Jenis sampah berhasil dihapus.', 
-            'data' => new \stdClass() 
-        ], 200); 
-    } 
- 
+        return response()->json([
+            'status' => true,
+            'message' => $pernahDigunakan
+                ? 'Jenis sampah berhasil dihapus dari daftar aktif.'
+                : 'Jenis sampah berhasil dihapus permanen.',
+            'data' => $this->formatTimestampsWib(new \stdClass())
+        ], 200);
+    }
+
     public function riwayatTarif($id) 
     { 
         $jenisSampah = JenisSampah::find($id); 
@@ -185,7 +275,7 @@ class JenisSampahController extends Controller
                 'data' => null 
             ], 404); 
         } 
- 
+
         $riwayat = LogAktivitas::where('entitas', 'jenis_sampah') 
             ->where('id_entitas', $id) 
             ->where('aksi', 'update') 
@@ -207,7 +297,7 @@ class JenisSampahController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Riwayat perubahan tarif berhasil diambil.', 
-            'data' => $riwayat 
+            'data' => $this->formatTimestampsWib($riwayat)
         ], 200); 
     } 
 }

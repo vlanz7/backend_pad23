@@ -14,8 +14,8 @@ class PengumpulanSampah extends Model
         'status',
         'tanggal',
     ];
-    protected $casts = ['tanggal' => 'date',];
-
+    protected $casts = ['tanggal' => 'datetime:Y-m-d H:i:s', 'created_at'=>'datetime:Y-m-d H:i:s', 'updated_at'=>'datetime:Y-m-d H:i:s'];
+    
     public function warga()
     {
         return $this->belongsTo(Warga::class, 'id_warga', 'id_warga');

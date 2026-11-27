@@ -14,7 +14,7 @@ class DetailPengumpulanSampah extends Model
         'berat',
         'nilai',
     ];
-    protected $casts = ['berat' => 'decimal:2', 'nilai' => 'decimal:2',];
+    protected $casts = ['berat' => 'decimal:2', 'nilai' => 'decimal:2', 'created_at'=>'datetime:Y-m-d H:i:s', 'updated_at'=>'datetime:Y-m-d H:i:s'];
 
     public function pengumpulanSampah()
     {
@@ -23,6 +23,6 @@ class DetailPengumpulanSampah extends Model
 
     public function jenisSampah()
     {
-        return $this->belongsTo(JenisSampah::class, 'id_jenis_sampah', 'id_jenis_sampah');
+        return $this->belongsTo(JenisSampah::class, 'id_jenis_sampah', 'id_jenis_sampah')->withTrashed();
     }
 }

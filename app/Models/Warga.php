@@ -10,7 +10,7 @@ class Warga extends Model
     protected $table = 'warga';
     protected $primaryKey = 'id_warga';
     protected $fillable = [ 'nama', 'nomor_wa', 'status', 'updated_by', ];
-
+    protected $casts = ['created_at'=>'datetime:Y-m-d H:i:s', 'updated_at'=>'datetime:Y-m-d H:i:s'];
     public function admin()
     {
         return $this->belongsTo(Admin::class, 'updated_by', 'id_admin');

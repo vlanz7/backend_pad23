@@ -13,6 +13,7 @@ class Admin extends Authenticatable
     protected $primaryKey = 'id_admin';
     protected $fillable = ['nama', 'username', 'password', 'role', 'status',];
     protected $hidden = ['password',];
+    protected $casts = ['created_at'=>'datetime:Y-m-d H:i:s', 'updated_at'=>'datetime:Y-m-d H:i:s'];
 
     public function statusOperasional()
     {

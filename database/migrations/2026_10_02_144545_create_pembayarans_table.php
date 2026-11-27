@@ -16,7 +16,7 @@ return new class extends Migration
             $table->unsignedBigInteger('id_pengumpulan_sampah');
             $table->unsignedBigInteger('id_admin');
             $table->decimal('jumlah_dibayar', 15, 2)->default(0);
-            $table->date('tanggal_bayar')->nullable();
+            $table->dateTime('tanggal_bayar')->nullable();
             $table->enum('status', ['Menunggu Pembayaran', 'Lunas']);
             $table->timestamp('created_at')->useCurrent();
             $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();

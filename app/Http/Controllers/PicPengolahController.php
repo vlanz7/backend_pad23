@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\PicPengolah;
 use App\Models\LogAktivitas;
+use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,33 @@ use Illuminate\Support\Facades\Validator;
 
 class PicPengolahController extends Controller
 {
+    private function formatTimestampsWib($data)
+    {
+        if ($data instanceof \Illuminate\Contracts\Support\Arrayable) {
+            $data = $data->toArray();
+        }
+        if (!is_array($data)) {
+            return $data;
+        }
+        foreach ($data as $key => $value) {
+            if (in_array($key, ['created_at', 'updated_at'], true) && $value !== null && $value !== '') {
+                if ($value instanceof DateTimeInterface) {
+                    $data[$key] = Carbon::instance($value)
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                } elseif (is_string($value)) {
+                    $data[$key] = Carbon::parse($value, 'UTC')
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                }
+            } elseif (is_array($value)
+                || $value instanceof \Illuminate\Contracts\Support\Arrayable) {
+                $data[$key] = $this->formatTimestampsWib($value);
+            }
+        }
+        return $data;
+    }
+
     private function catatLog(string $aksi, string $entitas, int $idEntitas, $dataLama = null, 
     $dataBaru = null, ?string $keterangan = null): void {
         LogAktivitas::create([
@@ -57,7 +86,7 @@ class PicPengolahController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Daftar pic pengolah berhasil diambil.',
-            'data' => $picPengolah->items(),
+            'data' => $this->formatTimestampsWib($picPengolah->items()),
             'meta' => [
                 'page' => $picPengolah->currentPage(),
                 'limit' => $picPengolah->perPage(),
@@ -117,7 +146,7 @@ class PicPengolahController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Pic pengolah berhasil ditambahkan.',
-            'data' => $picPengolah->makeHidden(['updated_by']),
+            'data' => $this->formatTimestampsWib($picPengolah->makeHidden(['updated_by'])),
         ], 201);
     }
 
@@ -133,7 +162,7 @@ class PicPengolahController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Detail pic pengolah berhasil diambil.',
-            'data' => $picPengolah->makeHidden(['updated_by']),
+            'data' => $this->formatTimestampsWib($picPengolah->makeHidden(['updated_by'])),
         ], 200);
     }
 
@@ -187,7 +216,7 @@ class PicPengolahController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Data pic pengolah berhasil diperbarui.', 
-            'data' => $picPengolah->except(['updated_by']) 
+            'data' => $this->formatTimestampsWib($picPengolah->except(['updated_by'])) 
         ], 200); 
     }
 
@@ -232,7 +261,7 @@ class PicPengolahController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Pic pengolah berhasil dinonaktifkan.',
-            'data' => (object) [],
+            'data' => $this->formatTimestampsWib((object) []),
         ], 200);
     }
 }

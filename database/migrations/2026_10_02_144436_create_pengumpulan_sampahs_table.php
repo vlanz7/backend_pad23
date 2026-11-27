@@ -16,7 +16,7 @@ return new class extends Migration
             $table->unsignedBigInteger('id_warga');
             $table->unsignedBigInteger('id_admin');
             $table->enum('status', ['Menunggu Dipilah', 'Sedang Dipilah', 'Selesai Dipilah']);
-            $table->date('tanggal');
+            $table->dateTime('tanggal');
             $table->timestamp('created_at')->useCurrent();
             $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
 

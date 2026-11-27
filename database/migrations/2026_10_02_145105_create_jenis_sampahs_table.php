@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('jenis_sampah', function (Blueprint $table) {
@@ -19,6 +16,7 @@ return new class extends Migration
             $table->decimal('tarif_jasa_pengelolaan', 15, 2);
             $table->timestamp('created_at')->useCurrent();
             $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
+            $table->softDeletes();
 
             $table->foreign('updated_by')
                 ->references('id_admin')

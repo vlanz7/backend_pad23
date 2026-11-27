@@ -15,7 +15,7 @@ class Pembayaran extends Model
         'tanggal_bayar',
         'status',
     ];
-    protected $casts = ['jumlah_dibayar' => 'decimal:2', 'tanggal_bayar' => 'date',];
+    protected $casts = ['jumlah_dibayar' => 'decimal:2', 'tanggal_bayar' => 'datetime:Y-m-d H:i:s', 'created_at'=>'datetime:Y-m-d H:i:s', 'updated_at'=>'datetime:Y-m-d H:i:s'];
 
     public function pengumpulanSampah()
     {

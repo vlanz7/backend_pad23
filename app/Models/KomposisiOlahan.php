@@ -13,12 +13,12 @@ class KomposisiOlahan extends Model
     
     public function jenisSampah()
     {
-        return $this->belongsTo(JenisSampah::class, 'id_jenis_sampah', 'id_jenis_sampah');
+        return $this->belongsTo(JenisSampah::class, 'id_jenis_sampah', 'id_jenis_sampah')->withTrashed();
     }
 
     public function jenisOlahan()
     {
-        return $this->belongsTo(JenisOlahan::class, 'id_jenis_olahan', 'id_jenis_olahan');
+        return $this->belongsTo(JenisOlahan::class, 'id_jenis_olahan', 'id_jenis_olahan')->withTrashed();
     }
 
     public function detailPengolahanSampah()

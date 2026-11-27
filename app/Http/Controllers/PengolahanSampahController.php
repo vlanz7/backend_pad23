@@ -13,9 +13,38 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Carbon\Carbon;
+use DateTimeInterface;
 
 class PengolahanSampahController extends Controller
 {
+    private function formatTimestampsWib($data)
+    {
+        if ($data instanceof \Illuminate\Contracts\Support\Arrayable) {
+            $data = $data->toArray();
+        }
+        if (!is_array($data)) {
+            return $data;
+        }
+        foreach ($data as $key => $value) {
+            if (in_array($key, ['created_at', 'updated_at'], true) && $value !== null && $value !== '') {
+                if ($value instanceof DateTimeInterface) {
+                    $data[$key] = Carbon::instance($value)
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                } elseif (is_string($value)) {
+                    $data[$key] = Carbon::parse($value, 'UTC')
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                }
+            } elseif (is_array($value)
+                || $value instanceof \Illuminate\Contracts\Support\Arrayable) {
+                $data[$key] = $this->formatTimestampsWib($value);
+            }
+        }
+        return $data;
+    }
+
     private function catatLog(string $aksi, string $entitas, int $idEntitas, $dataLama = null, 
     $dataBaru = null, ?string $keterangan = null): void {
         LogAktivitas::create([
@@ -60,7 +89,7 @@ class PengolahanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Daftar batch pengolahan berhasil diambil.',
-            'data' => $batch->items(),
+            'data' => $this->formatTimestampsWib($batch->items()),
             'meta' => [
                 'page' => $batch->currentPage(),
                 'limit' => $batch->perPage(),
@@ -107,10 +136,10 @@ class PengolahanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Material siap olah berhasil diambil.',
-            'data' => $data,
+            'data' => $this->formatTimestampsWib($data),
         ]);
     }
-    
+
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -157,6 +186,7 @@ class PengolahanSampahController extends Controller
             ->pluck('id_komposisi');
         $komposisi = KomposisiOlahan::whereIn('id_komposisi',$komposisiIds)
             ->where('id_jenis_olahan', $request->id_jenis_olahan)
+            ->whereHas('jenisSampah')
             ->get()
             ->keyBy('id_komposisi');
         $totalMasterKomposisi = KomposisiOlahan::where('id_jenis_olahan', $request->id_jenis_olahan)->count();
@@ -250,10 +280,10 @@ class PengolahanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Batch pengolahan berhasil dibuat.',
-            'data' => $this->ambilDetailBatch($batch->id_olah_sampah),
+            'data' => $this->formatTimestampsWib($this->ambilDetailBatch($batch->id_olah_sampah)),
         ], 201);
     }
-    
+
     public function show($id)
     {
         $batch = PengolahanSampah::with(['jenisOlahan', 'picPengolah', 'detailPengolahanSampah.komposisiOlahan.jenisSampah',
@@ -268,10 +298,10 @@ class PengolahanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Detail batch pengolahan berhasil diambil.',
-            'data' => $this->ambilDetailBatch($id),
+            'data' => $this->formatTimestampsWib($this->ambilDetailBatch($id)),
         ]);
     }
-    
+
     private function ambilDetailBatch($id)
     {
         $batch = PengolahanSampah::with(['jenisOlahan','picPengolah','detailPengolahanSampah.komposisiOlahan.jenisSampah',])

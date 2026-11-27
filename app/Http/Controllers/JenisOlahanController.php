@@ -1,17 +1,46 @@
 <?php 
- 
+
 namespace App\Http\Controllers; 
- 
+
 use App\Models\JenisOlahan; 
 use App\Models\LogAktivitas;
 use App\Models\KomposisiOlahan; 
 use Illuminate\Http\Request; 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB; 
-use Illuminate\Support\Facades\Validator; 
- 
+use Illuminate\Support\Facades\Validator;
+use Carbon\Carbon;
+use DateTimeInterface;
+
 class JenisOlahanController extends Controller 
 { 
+    private function formatTimestampsWib($data)
+    {
+        if ($data instanceof \Illuminate\Contracts\Support\Arrayable) {
+            $data = $data->toArray();
+        }
+        if (!is_array($data)) {
+            return $data;
+        }
+        foreach ($data as $key => $value) {
+            if (in_array($key, ['created_at', 'updated_at'], true) && $value !== null && $value !== '') {
+                if ($value instanceof DateTimeInterface) {
+                    $data[$key] = Carbon::instance($value)
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                } elseif (is_string($value)) {
+                    $data[$key] = Carbon::parse($value, 'UTC')
+                        ->setTimezone('Asia/Jakarta')
+                        ->format('Y-m-d H:i:s');
+                }
+            } elseif (is_array($value)
+                || $value instanceof \Illuminate\Contracts\Support\Arrayable) {
+                $data[$key] = $this->formatTimestampsWib($value);
+            }
+        }
+        return $data;
+    }
+
     private function catatLog(string $aksi, string $entitas, int $idEntitas, $dataLama = null,
     $dataBaru = null, ?string $keterangan = null): void
     {
@@ -34,10 +63,10 @@ class JenisOlahanController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Daftar jenis olahan berhasil diambil.', 
-            'data' => $jenisOlahan 
+            'data' => $this->formatTimestampsWib($jenisOlahan)
         ], 200); 
     } 
- 
+
     public function store(Request $request) 
     { 
         $validator = Validator::make($request->all(), [ 
@@ -80,10 +109,10 @@ class JenisOlahanController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Jenis olahan berhasil ditambahkan.', 
-            'data' => $jenisOlahan->except(['updated_by']) 
+            'data' => $this->formatTimestampsWib($jenisOlahan->except(['updated_by']))
         ], 201); 
     } 
- 
+
     public function update(Request $request, $id) 
     { 
         $jenisOlahan = JenisOlahan::find($id); 
@@ -107,7 +136,7 @@ class JenisOlahanController extends Controller
                 'errors' => $validator->errors() 
             ], 422); 
         } 
- 
+
         $dataLama = [ 
             'nama_olahan' => $jenisOlahan->nama_olahan, 
             'tarif_nilai_olahan' => $jenisOlahan->tarif_nilai_olahan, 
@@ -120,7 +149,7 @@ class JenisOlahanController extends Controller
             'deskripsi' => $request->deskripsi, 
             'satuan_massa' => $request->satuan_massa 
         ]; 
- 
+
         DB::transaction(function () use ($jenisOlahan, $dataLama, $dataBaru, $request) { 
             $jenisOlahan->update([ 
                 'updated_by' =>  $request->user()->id_admin,
@@ -144,45 +173,72 @@ class JenisOlahanController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Jenis olahan berhasil diperbarui.', 
-            'data' => $jenisOlahan->except(['updated_by']) 
+            'data' => $this->formatTimestampsWib($jenisOlahan->except(['updated_by']))
         ], 200); 
     } 
- 
-    public function destroy($id) 
-    { 
-        $jenisOlahan = JenisOlahan::find($id); 
-        if (!$jenisOlahan) { 
-            return response()->json([ 
-                'status' => false, 
-                'message' => 'Jenis olahan tidak ditemukan.', 
-                'data' => null 
-            ], 404); 
-        } 
+
+    public function destroy($id)
+    {
+        $jenisOlahan = JenisOlahan::find($id);
+        if (!$jenisOlahan) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Jenis olahan tidak ditemukan.',
+                'data' => null
+            ], 404);
+        }
+        // Cek apakah masih digunakan dalam batch yang berjalan
+        $sedangDigunakan = $jenisOlahan->pengolahanSampah()
+            ->where('status', 'Sedang Diolah')
+            ->exists();
+        if ($sedangDigunakan) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Jenis olahan sedang digunakan dalam proses pengolahan yang belum selesai. Selesaikan proses tersebut terlebih dahulu sebelum menghapus data.',
+                'data' => null
+            ], 409);
+        }
+        // Cek apakah pernah direferensikan
+        $pernahDigunakan = $jenisOlahan->komposisiOlahan()->exists()
+            || $jenisOlahan->pengolahanSampah()->exists();
         $dataLama = [
             'nama_olahan' => $jenisOlahan->nama_olahan,
             'tarif_nilai_olahan' => $jenisOlahan->tarif_nilai_olahan,
             'deskripsi' => $jenisOlahan->deskripsi,
-            'satuan_massa' => $jenisOlahan->satuan_massa
+            'satuan_massa' => $jenisOlahan->satuan_massa,
         ];
-
-        DB::transaction(function () use ($jenisOlahan, $dataLama) {
+        DB::transaction(function () use (
+            $jenisOlahan,
+            $dataLama,
+            $pernahDigunakan
+        ) {
             $idJenisOlahan = $jenisOlahan->id_jenis_olahan;
-            $jenisOlahan->delete();
+            if ($pernahDigunakan) {
+                // Soft delete karena sudah memiliki referensi
+                $jenisOlahan->delete();
+                $keterangan = 'Menonaktifkan jenis olahan melalui soft delete karena sudah pernah digunakan.';
+            } else {
+                // Hard delete karena belum pernah direferensikan
+                $jenisOlahan->forceDelete();
+                $keterangan = 'Menghapus permanen jenis olahan yang belum pernah digunakan.';
+            }
             $this->catatLog(
                 'delete',
                 'jenis_olahan',
                 $idJenisOlahan,
                 $dataLama,
                 null,
-                'Menghapus jenis olahan.'
+                $keterangan
             );
-        }); 
-        return response()->json([ 
-            'status' => true, 
-            'message' => 'Jenis olahan berhasil dihapus.', 
-            'data' => new \stdClass() 
-        ], 200); 
-    } 
+        });
+        return response()->json([
+            'status' => true,
+            'message' => $pernahDigunakan
+                ? 'Jenis olahan berhasil dihapus dari daftar aktif.'
+                : 'Jenis olahan berhasil dihapus permanen.',
+            'data' => $this->formatTimestampsWib(new \stdClass())
+        ], 200);
+    }
 
     public function indexKomposisi($id)
     {
@@ -200,7 +256,7 @@ class JenisOlahanController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Komposisi jenis olahan berhasil diambil.',
-            'data' => $komposisi
+            'data' => $this->formatTimestampsWib($komposisi)
         ], 200);
     }
 
@@ -258,7 +314,7 @@ class JenisOlahanController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Komposisi jenis olahan berhasil ditambahkan.',
-            'data' => $komposisi
+            'data' => $this->formatTimestampsWib($komposisi)
         ], 201);
     }
 
@@ -301,7 +357,7 @@ class JenisOlahanController extends Controller
         return response()->json([ 
             'status' => true, 
             'message' => 'Komposisi jenis olahan berhasil dihapus.', 
-            'data' => new \stdClass() 
+            'data' => $this->formatTimestampsWib(new \stdClass())
         ], 200); 
     }
 }

@@ -12,9 +12,33 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Carbon\Carbon;
 
 class PengumpulanSampahController extends Controller
 {
+    private function formatTimestampsWib($data)
+    {
+        if ($data instanceof \Illuminate\Contracts\Support\Arrayable) {
+            $data = $data->toArray();
+        }
+        if (!is_array($data)) {
+            return $data;
+        }
+        foreach ($data as $key => $value) {
+            if (in_array($key, ['created_at', 'updated_at'], true)
+                && is_string($value)
+                && $value !== '') {
+                $data[$key] = Carbon::parse($value, 'UTC')
+                    ->setTimezone('Asia/Jakarta')
+                    ->format('Y-m-d H:i:s');
+            } elseif (is_array($value)
+                || $value instanceof \Illuminate\Contracts\Support\Arrayable) {
+                $data[$key] = $this->formatTimestampsWib($value);
+            }
+        }
+        return $data;
+    }
+    
     private function catatLog(string $aksi, string $entitas, int $idEntitas, $dataLama = null, 
     $dataBaru = null, ?string $keterangan = null): void {
         LogAktivitas::create([
@@ -90,7 +114,7 @@ class PengumpulanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Daftar pengumpulan sampah berhasil diambil.',
-            'data' => $pengumpulan->items(),
+            'data' => $this->formatTimestampsWib($pengumpulan->items()),
             'meta' => [
                 'page' => $pengumpulan->currentPage(),
                 'limit' => $pengumpulan->perPage(),
@@ -161,7 +185,7 @@ class PengumpulanSampahController extends Controller
                 'id_warga' => $warga->id_warga,
                 'id_admin' => $request->user()->id_admin,
                 'status' => 'Menunggu Dipilah',
-                'tanggal' => now()->toDateString(),
+                'tanggal' => now(),
             ]);
             $this->catatLog(
                 'create',
@@ -181,7 +205,7 @@ class PengumpulanSampahController extends Controller
             'message' => $wargaSudahTerdaftar
                 ? 'Pengumpulan sampah berhasil dibuat menggunakan data warga aktif.'
                 : 'Data warga baru dan pengumpulan sampah berhasil dibuat.',
-            'data' => $hasil['pengumpulan']->load('warga'),
+            'data' => $this->formatTimestampsWib($hasil['pengumpulan']->load('warga')),
         ], 201);
     }
 
@@ -214,7 +238,7 @@ class PengumpulanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Detail pengumpulan sampah berhasil diambil.',
-            'data' => $data,
+            'data' => $this->formatTimestampsWib($data),
         ]);
     }
 
@@ -310,7 +334,7 @@ class PengumpulanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Detail sampah berhasil ditambahkan. Status database pengumpulan menjadi Selesai Dipilah dan status tampilan menjadi Menunggu Pembayaran.',
-            'data' => $detail->load('jenisSampah'),
+            'data' => $this->formatTimestampsWib($detail->load('jenisSampah')),
         ], 201);
     }
 
@@ -443,7 +467,7 @@ class PengumpulanSampahController extends Controller
             $pembayaran->update([
                 'id_admin' => $request->user()->id_admin,
                 'jumlah_dibayar' => $totalBiaya,
-                'tanggal_bayar' => now()->toDateString(),
+                'tanggal_bayar' => now(),
                 'status' => 'Lunas',
             ]);
             $this->catatLog(
@@ -460,7 +484,7 @@ class PengumpulanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Pembayaran berhasil ditandai lunas.',
-            'data' => $pembayaran,
+            'data' => $this->formatTimestampsWib($pembayaran),
         ]);
     }
 
@@ -494,9 +518,9 @@ class PengumpulanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Nota pengumpulan sampah berhasil diambil.',
-            'data' => [
+            'data' => $this->formatTimestampsWib([
                 'id_pengumpulan_sampah' => $pengumpulan->id_pengumpulan_sampah,
-                'tanggal' => $pengumpulan->tanggal,
+                'tanggal' => $pengumpulan->tanggal?->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
                 'warga' => $pengumpulan->warga,
                 'detail_sampah' => $pengumpulan->detailPengumpulanSampah,
                 'total_biaya' => $totalBiaya,
@@ -506,7 +530,7 @@ class PengumpulanSampahController extends Controller
                 'status_ui' => $statusUi,
                 'pembayaran' => $pembayaran,
                 'status_pembayaran' => $pembayaran?->status,
-            ],
+            ]),
         ]);
     }
 
@@ -554,7 +578,7 @@ class PengumpulanSampahController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Daftar pembayaran berhasil diambil.',
-            'data' => $pembayaran->items(),
+            'data' => $this->formatTimestampsWib($pembayaran->items()),
             'meta' => [
                 'page' => $pembayaran->currentPage(),
                 'limit' => $pembayaran->perPage(),
@@ -566,27 +590,31 @@ class PengumpulanSampahController extends Controller
 
     public function destroy($id)
     {
-        $pengumpulan = PengumpulanSampah::with(['detailPengumpulanSampah', 'pembayaran'
+        $pengumpulan = PengumpulanSampah::with(['detailPengumpulanSampah', 'pembayaran',
         ])->find($id);
         if (!$pengumpulan) {
             return response()->json([
                 'status' => false,
-                'message' => 'Data pengumpulan sampah tidak ditemukan.'
+                'message' => 'Data pengumpulan sampah tidak ditemukan.',
+                'data' => null,
             ], 404);
         }
         $statusPembayaran = $pengumpulan->pembayaran?->status;
+        // Pengumpulan yang sudah selesai atau lunas tidak boleh dihapus.
         if (
-            $pengumpulan->status !== 'Menunggu Dipilah' && $statusPembayaran !== 'Lunas'
+            $pengumpulan->status !== 'Menunggu Dipilah'
+            && $statusPembayaran !== 'Menunggu Pembayaran'
         ) {
             return response()->json([
                 'status' => false,
-                'message' => 'Data pengumpulan sampah tidak dapat dihapus karena belum lunas.'
+                'message' => 'Data pengumpulan sampah tidak dapat dihapus karena sudah selesai.',
+                'data' => null,
             ], 409);
         }
-
         DB::beginTransaction();
         try {
-            if ($statusPembayaran === 'Lunas') {
+            // Hapus detail dan pembayaran jika pengumpulan sudah memiliki detail.
+            if ($pengumpulan->detailPengumpulanSampah->isNotEmpty()) {
                 $pengumpulan->detailPengumpulanSampah()->delete();
                 $pengumpulan->pembayaran()->delete();
             }
@@ -594,13 +622,15 @@ class PengumpulanSampahController extends Controller
             DB::commit();
             return response()->json([
                 'status' => true,
-                'message' => 'Data pengumpulan sampah berhasil dihapus.'
+                'message' => 'Data pengumpulan sampah berhasil dihapus.',
+                'data' => null,
             ], 200);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
                 'status' => false,
                 'message' => 'Gagal menghapus data pengumpulan sampah.',
+                'data' => null,
             ], 500);
         }
     }
