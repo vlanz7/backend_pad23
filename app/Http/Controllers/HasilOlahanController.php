@@ -31,7 +31,8 @@ class HasilOlahanController extends Controller
             'status_publikasi' => 'nullable|in:Belum Dipublikasi,Sudah Dipublikasi',
             'tanggal_direkap' => 'nullable|date',
             'page' => 'nullable|integer|min:1',
-            'limit' => 'nullable|integer|min:1|max:10',
+            'limit' => 'nullable|integer|min:1',
+            'all' => 'nullable|in:true,false,1,0',
         ]);
         if ($validator->fails()) {
             return response()->json([
@@ -40,7 +41,7 @@ class HasilOlahanController extends Controller
                 'data' => $validator->errors(),
             ], 422);
         }
-        $limit = (int) $request->input('limit', 10);
+
         $query = HasilOlahan::with(['pengolahanSampah']);
         if ($request->filled('status_publikasi')) {
             $query->where('status_publikasi', $request->status_publikasi);
@@ -48,10 +49,26 @@ class HasilOlahanController extends Controller
         if ($request->filled('tanggal_direkap')) {
             $query->whereDate('tanggal_direkap', $request->tanggal_direkap);
         }
-        $hasilOlahan = $query
-            ->orderByDesc('tanggal_direkap')
-            ->orderByDesc('id_hasilolahan')
-            ->paginate($limit);
+        $query->orderByDesc('tanggal_direkap')->orderByDesc('id_hasilolahan');
+
+        // Jika all=true, kembalikan semua data tanpa paginasi
+        if (filter_var($request->input('all', false), FILTER_VALIDATE_BOOLEAN)) {
+            $all = $query->get();
+            return response()->json([
+                'status' => true,
+                'message' => 'Daftar hasil olahan berhasil diambil.',
+                'data' => $all,
+                'meta' => [
+                    'page' => 1,
+                    'limit' => $all->count(),
+                    'total_data' => $all->count(),
+                    'total_page' => 1,
+                ],
+            ]);
+        }
+
+        $limit = (int) $request->input('limit', 10);
+        $hasilOlahan = $query->paginate($limit);
         return response()->json([
             'status' => true,
             'message' => 'Daftar hasil olahan berhasil diambil.',
