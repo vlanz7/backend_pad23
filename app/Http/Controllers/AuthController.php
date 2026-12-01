@@ -6,6 +6,8 @@ use App\Models\Admin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -23,14 +25,30 @@ class AuthController extends Controller
                 'errors' => $validator->errors(),
             ], 422);
         }
+        // Buat key berdasarkan username dan IP.
+        $username = trim($request->username);
+        $key = 'login:' . hash(
+            'sha256',
+            Str::lower($username) . '|' . $request->ip()
+        );
+        // Periksa apakah pengguna sedang diblokir.
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $retryAfter = RateLimiter::availableIn($key);
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Terlalu banyak percobaan login. Silakan coba kembali dalam 15 menit.',
+                'data' => [
+                    'retry_after' => $retryAfter,
+                ],
+            ], 429)->header('Retry-After', $retryAfter);
+        }
         // Prioritaskan admin yang masih aktif.
-        $admin = Admin::where('username', $request->username)
+        $admin = Admin::where('username', $username)
             ->where('status', 'Aktif')
             ->first();
-        // Jika tidak ditemukan akun aktif, periksa apakah username
-        // tersebut hanya dimiliki oleh akun yang sudah nonaktif.
+        // Periksa apakah username hanya dimiliki akun nonaktif.
         if (!$admin) {
-            $adminNonaktif = Admin::where('username', $request->username)
+            $adminNonaktif = Admin::where('username', $username)
                 ->where('status', '!=', 'Aktif')
                 ->exists();
             if ($adminNonaktif) {
@@ -40,6 +58,18 @@ class AuthController extends Controller
                     'data' => (object) [],
                 ], 403);
             }
+            // Username tidak ditemukan: hitung sebagai login gagal.
+            RateLimiter::hit($key, 900);
+            if (RateLimiter::tooManyAttempts($key, 5)) {
+                $retryAfter = RateLimiter::availableIn($key);
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Terlalu banyak percobaan login. Silakan coba kembali dalam 15 menit.',
+                    'data' => [
+                        'retry_after' => $retryAfter,
+                    ],
+                ], 429)->header('Retry-After', $retryAfter);
+            }
             return response()->json([
                 'status' => 'error',
                 'message' => 'Username atau password salah.',
@@ -48,12 +78,26 @@ class AuthController extends Controller
         }
         // Periksa password akun aktif.
         if (!Hash::check($request->password, $admin->password)) {
+            RateLimiter::hit($key, 900);
+            if (RateLimiter::tooManyAttempts($key, 5)) {
+                $retryAfter = RateLimiter::availableIn($key);
+
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Terlalu banyak percobaan login. Silakan coba kembali dalam 15 menit.',
+                    'data' => [
+                        'retry_after' => $retryAfter,
+                    ],
+                ], 429)->header('Retry-After', $retryAfter);
+            }
             return response()->json([
                 'status' => 'error',
                 'message' => 'Username atau password salah.',
                 'data' => (object) [],
             ], 401);
         }
+        // Login berhasil: hapus penghitung kegagalan.
+        RateLimiter::clear($key);
         // Default web jika device_name tidak dikirim.
         $deviceName = $request->input('device_name', 'web');
         $expiresAt = $deviceName === 'web'
